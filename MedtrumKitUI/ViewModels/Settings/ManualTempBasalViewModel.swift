@@ -10,11 +10,6 @@ class ManualTempBasalViewModel: ObservableObject {
     public let allowedRates: [Double] = MedtrumPumpManager.onboardingSupportedBasalRates.filter { $0 > 0 && $0 < 10 }
     public let allowedDurations: [Double] = (1 ... 24).map { Double($0) * TimeInterval.minutes(30) }
 
-    func rateFormatter(for basal: Double) -> String {
-        let stepped = (basal / 0.05).rounded() * 0.05
-        return String(format: "%.2f", stepped) + " " + String(localized: "U/hr", comment: "Units for showing temp basal rate")
-    }
-
     private let pumpManager: MedtrumPumpManager?
     private let goBack: () -> Void
     init(pumpManager: MedtrumPumpManager?, goBack: @escaping () -> Void) {
