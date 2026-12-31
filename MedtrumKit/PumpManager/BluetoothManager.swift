@@ -429,6 +429,18 @@ class BluetoothManager: NSObject, CBCentralManagerDelegate {
         }
     }
 
+    /// Drops an established link, so that the reconnect reads the state of the patch again. Does nothing when
+    /// the link is already gone: a reconnect is under way then, and must not be cancelled.
+    func restartSession() {
+        managerQueue.async {
+            guard self.peripheralManager?.isReady == true else {
+                return
+            }
+
+            self.disconnectOnQueue(force: false)
+        }
+    }
+
     private func disconnectOnQueue(force: Bool) {
         // forcedDisconnect is set to true only here, normal disconnects should not abort the force disconnect
         if force {

@@ -410,13 +410,7 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            let writeResult = self.bluetooth.write(SetBolusPacket(bolusAmount: enactUnits))
-            if case let .failure(error) = writeResult {
-                self.log.error("Failed to write: \(error.localizedDescription)")
-                completion(.communication(error))
-                return
-            }
-
+            // Created before sending: without an answer, the write only returns once it has timed out
             let doseEntry = UnfinalizedDose(
                 doseId: doseId,
                 units: enactUnits,
@@ -425,14 +419,36 @@ public extension MedtrumPumpManager {
                 insulinType: self.state.insulinType
             )
 
-            let events = [NewPumpEvent.bolus(unfinalizedDose: doseEntry)]
-            self.emitPumpEvents(events, replacePendingEvents: false)
+            let writeResult = self.bluetooth.write(SetBolusPacket(bolusAmount: enactUnits))
+            if case let .failure(error) = writeResult {
+                self.log.error("Failed to write: \(error.localizedDescription)")
 
-            self.state.bolusDose = doseEntry
-            self.notifyStateDidChange()
+                guard error.commandMayHaveBeenReceived else {
+                    completion(.communication(error))
+                    return
+                }
+
+                // The patch can be delivering this bolus, so it has to count as insulin on board. The status read on
+                // the next reconnect settles how much of it was delivered.
+                self.recordStartedBolus(doseEntry)
+                self.bluetooth.restartSession()
+
+                completion(.uncertainDelivery)
+                return
+            }
+
+            self.recordStartedBolus(doseEntry)
 
             completion(nil)
         }
+    }
+
+    private func recordStartedBolus(_ doseEntry: UnfinalizedDose) {
+        let events = [NewPumpEvent.bolus(unfinalizedDose: doseEntry)]
+        emitPumpEvents(events, replacePendingEvents: false)
+
+        state.bolusDose = doseEntry
+        notifyStateDidChange()
     }
 
     func cancelBolus(completion: @escaping (LoopKit.PumpManagerResult<LoopKit.DoseEntry?>) -> Void) {
